@@ -7,7 +7,6 @@ function overviewLayout(graph, includeHypotheses) {
     return parents.get(id);
   };
   for (const family of graph.families) {
-    if (family.hp && !includeHypotheses) continue;
     if (family.parents.length === 2) parents.set(root(family.parents[1]), root(family.parents[0]));
   }
   const children = new Map([...graph.people.keys()].map(id => [root(id), new Set()]));

@@ -1,9 +1,9 @@
 ---
 name: pl-genealogy-record-search
-description: "Match people from a family tree against Polish and former Kresy (eastern borderlands) record sources and turn family stories into cited acts. Use when the user points at a GEDCOM, a MyHeritage/Geni/FamilySearch tree, or names an ancestor and asks to find records, verify a family story, break a brick wall, fill a missing maiden name, read a parish-book scan, or check whether someone is really a relative. Covers Geneteka parish indexes, the Indeks Represjonowanych (Soviet deportations), cemetery registers of any town (Grobonet's cemeteries by script, a town's own grave locator, one city's system as a ready client), scan hosts (Skanoteka, metryki.genealodzy.pl, szukajwarchiwach.gov.pl, CAAK, the Lviv archive's ARCHIUM), FamilySearch (records, film catalog, full-text search) and Gesher Galicia in the user's browser, where Galician and Kresy books physically are, which parish a village belonged to, reading Latin and Greek-Catholic registers with a blind second reading of decisive cells, a research log of every search (nothing-found included), and patching a GEDCOM safely. Trigger phrases: 'drzewo genealogiczne', 'dopasuj osoby', 'znajdź akt', 'geneteka', 'kto był rodzicem', 'nazwisko panieńskie', 'czy jesteśmy spokrewnieni', 'przodkowie', 'metryki', 'akt urodzenia/ślubu/zgonu', 'Kresy', 'zesłanie', 'deportacja', 'Polish ancestors', 'parish records Poland'."
+description: "Match people from a family tree against Polish and former Kresy (eastern borderlands) record sources and turn family stories into cited acts. Use when the user points at a GEDCOM, a MyHeritage/Geni/FamilySearch tree, or names an ancestor and asks to find records, verify a family story, break a brick wall, fill a missing maiden name, read a parish-book scan, or check whether someone is really a relative. Covers Geneteka parish indexes, the Indeks Represjonowanych (Soviet deportations), cemetery registers of any town (Grobonet's cemeteries by script, a town's own grave locator, one city's system as a ready client), scan hosts (Skanoteka, metryki.genealodzy.pl, szukajwarchiwach.gov.pl, CAAK, the Lviv archive's ARCHIUM), FamilySearch (records, film catalog, full-text search) and Gesher Galicia in the user's browser, where Galician and Kresy books physically are, which parish a village belonged to, reading Latin and Greek-Catholic registers with a blind second reading of decisive cells, what to read before the parish books start (land surveys, probate, court and consistory files), a queue ranked by how many ancestors hang on one link, a research log of every search (nothing-found included), and patching a GEDCOM safely. Trigger phrases: 'drzewo genealogiczne', 'dopasuj osoby', 'znajdź akt', 'geneteka', 'kto był rodzicem', 'nazwisko panieńskie', 'czy jesteśmy spokrewnieni', 'przodkowie', 'metryki', 'akt urodzenia/ślubu/zgonu', 'Kresy', 'zesłanie', 'deportacja', 'Polish ancestors', 'parish records Poland'."
 license: MIT
 metadata:
-  version: 1.3.0
+  version: 1.4.0
 ---
 
 # Polish genealogy: record matching
@@ -85,6 +85,15 @@ python3 scripts/search_log.py check --surname Kowal --years 1860-1880
 years and that spelling, a zero older than six months may be out of date, and an
 `inconclusive` answer (the pooled fallback, a site that was down) counts as not searched.
 
+**Rank the queue by what hangs on it.** For every open or uncertain parent link count the ancestors
+above it; the link that carries forty people goes before the one that carries two, however easy the
+second one looks. Keep one list of what only an archive can answer, ordered by archive, each line with
+the exact signature, the years to read and the question it settles, so one visit or one letter covers it all.
+
+**Stop when the user says stop.** Finish what is running, write the state down, start nothing new. Search
+the user's direct ancestors unless asked for more, do no research on living people, and don't answer a
+wall with "ask the family" when the user has said the family doesn't know.
+
 Ask whose ancestors are the target (the `--root` person, or a couple's children, who carry
 all four lines) and how far sideways to go. Default: direct ancestors first; their siblings
 and first cousins as "close family"; anything further only when it settles a wall on the
@@ -155,7 +164,9 @@ To tell the causes apart, run a **control query** whose answer you already know:
 `geneteka.py check <woj> <B|S|D> <rid> <surname> <expected_total>`. If the control is also
 pooled, the address is blocked: stop all Geneteka queries on that connection and tell the
 user, including that another connection (a phone hotspot) worked before. Switching networks
-is the user's decision, not yours. Don't retry in a loop; that is what makes it worse. On any
+is the user's decision, not yours. Don't retry in a loop; that is what makes it worse. **The first decoy answer ends Geneteka for the
+day**: one address was blocked a second time because a queue ran on after its first pooled answers. Control queries count as queries too, so one is enough. Until the
+block lifts, work from the scans: many parish books have a name index at the end of each year or of the volume. On any
 connection, run the control query first and keep searches narrow: a parish rid, a surname,
 a year range, not whole provinces. Cached answers from a bad day can be poisoned too: purge
 the cache if in doubt.
@@ -336,6 +347,30 @@ What one act gives, so you budget for it:
 - Margins matter: Russian-partition birth acts carry later notes of the person's marriage;
   Galician entries carry USC notes from 1949-53 with the spouse's death date and act number.
 
+### Before the parish books, and where they are lost
+
+When the books start too late or are gone, the next layer is about land, inheritance and disputes. It
+rarely says "son of" outright; it shows who held a farm after whom, and several such facts together make
+a link probable. Signatures and addresses: `references/sources.md`.
+
+- **Land surveys.** In Galicia the Josephine (1785-88) and Franciscan (1819-20) registers and the stable
+  cadastre (from the 1840s-50s, with owner lists, parcel protocols and later lists of changes) name the
+  holder of each house and field. The same parcels passing from Piotr Kowal to Jan Kowal is evidence of
+  inheritance, not proof of a son. **Consecutive parcel numbers don't mean neighbours**: check the map
+  or the field sketch. House numbers were changed in some villages and not in others: test it on two
+  families whose acts give the number on both sides of the change before arguing from a number.
+- **Probate and guardianship files** of the district courts. The title alone often names the deceased,
+  the village and every heir. A minor's marriage act cites the court's consent, with a file number whose
+  last part is the year: that is the guardianship file, and it names the dead father. Search declined
+  surnames too (*po Janie Kowalu*, *Kowalowej*).
+- **Court books** (*grodzkie*, *ziemskie*, village courts) hold copies of baptisms, dowries and sales
+  between relatives. Estate inventories list the tenants of a village by name in a given year.
+- **Consistory files**: marriage dispensations draw the kinship between the couple as a tree; visitations
+  and disputes record witnesses with their ages and how long they have lived in the village.
+- **Pre-marriage protocols** (Greek-Catholic, Lviv fond 201 opis 4a) give exact birth dates of the couple
+  and up to three generations, also for couples married in the Latin church.
+- **Military lists.** The Austro-Hungarian casualty lists give the home commune and the birth year.
+
 ### Marriages are in the bride's parish
 
 A marriage is normally recorded where the bride lived. When the groom's parish has no marriage,
@@ -427,9 +462,15 @@ the married surname, both spouses in marriage rows. It gives candidates. Grade e
   look for that pair. A grave card or a family date can still be off by days or weeks from the
   act (a date misremembered, the baptism taken for the birth): a near miss is a lead to check
   against the act, not a contradiction and not a match.
-- **Probable**: right parish, name and timing, nothing contradicts. Enter it, flagged as
-  probable in the note and in the GEDCOM `NOTE`.
-- **Hypothesis**: plausible, one link missing. Don't enter it. Write down which act would settle it.
+- **Probable**: at least two independent facts agree (house, spouse, witness, age, inheritance), no
+  equally good rival, nothing contradicts. Enter it, flagged as probable in the note and in the GEDCOM
+  `NOTE`.
+- **Possible** (hypothesis): one clue. Leave it out by default, and write down which act would settle
+  it. If the user wants the tree to grow and be verified later, enter it marked as possible, with the reason.
+- **What is uncertain is usually the link, not the person.** Jan Kowal may have his own act and be
+  certain, while "Jan was Piotr's father" is a guess. Grade the link, for that one child: Piotr's
+  sister, whose baptism names Jan, is not in doubt. Everyone above a guessed link is an ancestor only as
+  surely as that link, and the tree viewer shows it (`HYPOTHESIS_LINKS`).
 - **Rejected**: say why, in the note. A ruled-out lead stops the next session re-chasing it.
 
 ### A second, blind reading of the cell that decides
@@ -452,6 +493,14 @@ independent reading before it is graded confirmed or written into the tree as fr
    They differ: look again at exactly that spot. If it stays open, record **both readings** as a
    conflict in the note and in the GEDCOM `NOTE`, and don't pick one. "Illegible" beats a guess.
 
+**Re-read a sample blind when a long reading session ends.** In one tree a second reading of over a
+hundred records found the parents and the kinship right and the errors elsewhere: days and years, house
+numbers, ages, side names, and the child's sex (Antoni / Antonia, Franciszek / Franciszka). So: draw the
+sample at random, name the crops neutrally, keep the key apart, compare field by field. Compare a doubtful
+digit with the same digit elsewhere in that hand, and read the year from the page header, not from your
+notes. If two models from different providers read as well, their findings are leads: the lead checks
+each on the scan, because one of them misread a dozen.
+
 A transcription the user made is never overwritten: read the cell blind yourself and record
 the agreement or the conflict next to it.
 
@@ -461,6 +510,19 @@ have overturned the family story; the scan showed a married adult from another f
 
 Traps seen repeatedly:
 
+- **A name and a plausible year are not an identity.** Ask for a second independent field every time,
+  and write what speaks against the match next to what speaks for it. Look for a second couple of the
+  same names in the parish before accepting the first.
+- **A grave matches on exact dates, a spouse or a shared grave**, never on name and year.
+- **Two children of one name** usually means the first died: look for the death between the births.
+- **A widow is under her new surname.** The same house and periods that follow each other show the two
+  marriages; her children's marriage acts may give her surname from the later husband.
+- **Wording is evidence.** "Nearest heirs: the wife and children" leaves out brothers, so their absence
+  proves nothing. "Brother-in-law" in one act and "son-in-law" in another, from two sides, confirm each other.
+- **An index entry can sit in the wrong column**: a child's name in the mother's field made a mother
+  who never lived.
+- **Side matches copied from tree sites go through `audit_tree.py` too.** One collateral carried a
+  namesake's dates and had become a father at eight.
 - **Two men of one name in one parish at one time.** Find the discriminator (house number,
   a sibling pair, the wife) before merging. The house number is usually fastest.
 - **One name, three wives.** Either one twice-widowed man or three men. In a village where a
@@ -469,6 +531,15 @@ Traps seen repeatedly:
   couples sharing names, or index conflation. Stop the line there.
 - **Common surnames** need a parish filter or the results are worthless; rare ones can be
   swept province-wide.
+
+### Several researchers at once
+
+Where the agent can start subagents and the user wants the work spread out, split by line or by archive
+and give each a brief of a page: the question, one paragraph of what is known with signatures, what was
+already ruled out, which sources are its own, and the rules above. Nobody writes to the tree: each returns
+`findings.json` (person, fact, value, signature, scan, grade, what speaks against) and a report of at most
+two pages, and logs every query. Two workers never use the same site at once, because the site sees one
+address. The lead opens the scan behind each finding, merges on a dry run first, and only then patches.
 
 ### Testing a family story
 
@@ -517,6 +588,8 @@ guess how the user addresses their relatives, and check the direction of every k
   plus two-way FAMC/FAMS links and duplicate ids.
 - Every touched record gets a `NOTE` with the act citation, so the file documents itself.
   The house number goes in as `1 RESI / 2 PLAC <village> <no.>`, not inside a note.
+- What the user states about their own family is a fact: write it as one, not "according to the family",
+  and put who said it and when in the source note.
 - 🔴 **Before adding a person from an act, look for them in the parsed tree** by given name and
   dates (and the parents' or spouse's names). A child already in the tree was added a second time
   from her death act.

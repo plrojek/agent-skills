@@ -100,8 +100,64 @@ class ExampleBuild(unittest.TestCase):
     def test_hypothesis_link_never_backed(self):
         h = self.person("Helena Gołąb")
         self.assertEqual(h.get("hp"), 1)
-        self.assertEqual(self.F["@F11@"].get("hp"), 1)
+        self.assertEqual(self.F["@F11@"].get("hc"), [h["id"]])
         self.assertNotIn("rd", h.get("ev", {}))
+
+    def deep_tree(self, name="deep", extra=""):
+        """An invented line: 13 generations of fathers above Adam. @F6@ also has a daughter of its own."""
+        n = 14
+        ged = ["0 HEAD", "1 CHAR UTF-8"]
+        for i in range(1, n + 1):
+            ged += [f"0 @I{i}@ INDI", f"1 NAME {'Adam' if i == 1 else 'Przodek' + str(i)} /Kowal/", "1 SEX M", "1 BIRT",
+                    f"2 DATE {2000 - 28 * i}"]
+            if i < n and i != 6: ged.append(f"1 FAMC @F{i}@")
+            if i > 1: ged.append(f"1 FAMS @F{i - 1}@")
+            ged += [f"0 @M{i}@ INDI", f"1 NAME Matka{i} /Lis/", "1 SEX F"] + ([f"1 FAMS @F{i - 1}@"] if i > 1 else [])
+        ged += ["0 @S1@ INDI", "1 NAME Siostra /Kowal/", "1 SEX F", "1 FAMC @F6@"]
+        for i in range(1, n):
+            ged += [f"0 @F{i}@ FAM", f"1 HUSB @I{i + 1}@", f"1 WIFE @M{i + 1}@", f"1 CHIL @{'S1' if i == 6 else 'I' + str(i)}@"]
+        ged.append("0 TRLR")
+        path = os.path.join(self.tmp, name + ".ged")
+        with open(path, "w", encoding="utf-8") as f: f.write("\n".join(ged) + "\n")
+        cfg = os.path.join(self.tmp, name + "_data.py")
+        with open(cfg, "w", encoding="utf-8") as f:
+            f.write(f'GEDCOM = {path!r}\nLINES = [("@I1@", "przodkowie Adama Kowala", "Adama Kowala")]\nME = "@I1@"\n'
+                    'HYPOTHESIS_LINKS = {"@I6@": ("@F6@", "praw", "Dwa niezależne fakty, bez aktu.")}\n' + extra)
+        with redirect_stdout(io.StringIO()):
+            return build_tree.build(cfg, out=os.path.join(self.tmp, name + ".html"))
+
+    def test_guess_belongs_to_one_child(self):
+        db = self.deep_tree()["db"]
+        P, F = db["people"], db["fams"]
+        self.assertEqual(F["@F6@"]["hc"], ["@I6@"])
+        self.assertNotIn("hp", F["@F6@"])
+        self.assertNotIn("hp", P["@S1@"])                       # her parents are certain
+        self.assertEqual(P["@I7@"]["t"], "")                    # and they keep their own certainty
+        self.assertNotIn("lk", P["@I6@"])
+        for i in range(7, 15):                                  # everyone above the guess is a probable ancestor
+            self.assertEqual(P[f"@I{i}@"]["lk"], ["praw", ["@I6@"]], i)
+
+    def test_two_guesses_the_weakest_counts(self):
+        P = self.deep_tree("deep2", 'HYPOTHESIS_LINKS["@I9@"] = ("@F9@", "hip", "Jeden trop.")\n')["db"]["people"]
+        self.assertEqual(P["@I8@"]["lk"], ["praw", ["@I6@"]])
+        self.assertEqual(P["@I12@"]["lk"], ["hip", ["@I6@", "@I9@"]])
+
+    def test_book_and_posters_mark_probable_ancestors(self):
+        r = self.deep_tree("deep3")
+        out = os.path.join(self.tmp, "deep3-book.html")
+        b = subprocess.run([sys.executable, os.path.join(SKILL, "scripts", "build_book.py"), r["out"], "--no-pdf", "--out", out],
+                           capture_output=True, text=True)
+        self.assertEqual(b.returncode, 0, b.stderr)
+        self.assertIn("<b>Prawdopodobny przodek.</b> Bez aktu są rodzice:", read(out))
+        people = publish.poster_people(r["db"])
+        self.assertEqual(people["@I9@"]["certainty"], "praw")
+        self.assertNotIn("certainty", people["@I3@"])
+
+    def test_no_fixed_generation_limit(self):
+        for f in (("viewer", "tree.html"), ("poster", "poster.js"), ("poster", "index.html")):
+            src = read(os.path.join(SKILL, "templates", *f))
+            for old in ("UP=9", "UP<9", "Math.min(UP,7)", "generation < 9", 'max="9"', "[2, 9]"):
+                self.assertNotIn(old, src, f)
 
     def test_tables(self):
         self.assertEqual(self.F["@F21@"].get("um"), 1)

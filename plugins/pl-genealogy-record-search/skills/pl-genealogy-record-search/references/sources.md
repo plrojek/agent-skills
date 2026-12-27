@@ -1,6 +1,6 @@
 # Sources, endpoints and archives
 
-Checked October and November 2026. Sites change their markup; if a script returns nothing for a query
+Checked October to December 2026. Sites change their markup; if a script returns nothing for a query
 that should have hits, open the page in a browser before trusting the zero.
 
 ## Geneteka (geneteka.genealodzy.pl)
@@ -56,6 +56,36 @@ No complete public index of the 2nd Corps exists.
 | The National Archives, Kew | `WO 315`, Polish Resettlement Corps | |
 | UdSKiOR | veterans' files | feeds the Indeks Represjonowanych |
 
+**Austro-Hungarian casualty lists, 1914-1919** (`des.genealogy.net`, run by the German society
+Compgen): surname, given name, land, district, home commune and birth year.
+The home commune is often the birthplace a missing birth act hides. It answers a plain GET at a slow pace:
+
+| | |
+|---|---|
+| search | `https://des.genealogy.net/ou1wk/search?lastname=&firstname=&value01=&…&value13=&pageValue01=&pageValue02=&pageName=&search=Search` |
+| all fields | must be present, the empty ones too, or the filter is ignored |
+| useful | `value05` land, `value06` district, `value07` place, `value08` birth year; `?` stands for one letter |
+| paging | `page=N` from 0, 50 rows |
+
+Search **by village without a surname**: German clerks wrote Polish names by ear. The rows name no parents.
+
+Other soldiers' sources: WBH's search (`wbh-wyszukiwarka.wp.mil.pl`); the Anders' Army card files from
+the Hoover Institution (szukajwarchiwach, fond 800/1); the Monte Cassino cross register
+(`krzyz.montecassino.eu`).
+
+## War victims, forced labour, deportation
+
+| Source | What it gives |
+|---|---|
+| `straty.pl/szukaj-osoby.php` | victims of the German occupation. A form sent by POST (`nazwisko`, `imie`, `panienskie`, `imie_o`, `imie_m`, `ur_miejsce`, `ur_dzien`, `ur_miesiac`, `ur_rok`, `zam_miejsce`, `zawod`, `szukaj=Szukaj`); searches by **maiden name, parents and birthplace**; the card behind a row has the rest |
+| Arolsen Archives (`collections.arolsen-archives.org`) | forced labourers and prisoners; registration cards often name the parents. Read online, don't republish the images |
+| `resource.history.org.ua`, `reabit.org.ua` | the Ukrainian "Rehabilitated by History" volumes: people arrested or deported from the eastern voivodeships in 1939-41 |
+
+## Emigrants
+
+Ellis Island passenger lists (`statueofliberty.org/arrival-search`): surname plus last residence; the
+manifest names the relative left behind and the one waiting. Find a Grave for where they were buried.
+
 ## Resettled from the Kresy (not deported)
 
 A family that left the Kresy in 1944-46 will not be in the Indeks Represjonowanych. Look
@@ -85,6 +115,8 @@ Where a town's dead are registered online, in the order to check:
 - **National search pages** over many registers (no scripts): `polskie-cmentarze.com`,
   `mogily.pl`, `polskie-cmentarze.pl`, `ecmentarze.pl`. They are aggregations: a hit gives the
   cemetery; the grave card is on the cemetery's own register.
+- The national search at `grobonet.com` starts asking whether you are human after some dozens of queries
+  (57 in one session). Stop there; the single cemeteries' own pages (`grobonet.py --host`) keep answering.
 - A central register of all burial places is being prepared by the government (project
   "Cyfryzacja Miejsc Pamięci", gov.pl); check whether it is live before relying on the others alone.
 - Parish cemeteries in villages are often not online: the parish office keeps the burial book.
@@ -119,6 +151,33 @@ The TLS certificate is issued for another host name.
 | `jri-poland.org` | Jewish vital records; the route for a mixed-marriage lead |
 | AGAD metrical scans (`agadd.home.net.pl/metrykalia/<fond>/sygn.%20<n>/album/slides/<file>.jpg`) | static image files behind many Geneteka Ukraine rows (fonds 298, 300, 301, 437). The album page lists the files; one image is one ordinary request (no robots.txt on that host, checked November 2026) |
 
+## Before the parish books: land, courts, consistory
+
+| Source | Where |
+|---|---|
+| Galician cadastre: owner lists (1850s), parcel protocols, lists of changes, field sketches | the state archives in Kraków, Rzeszów and Przemyśl; many units scanned on szukajwarchiwach |
+| Josephine (1785-88) and Franciscan (1819-20) land registers | TsDIAL Lviv, fonds 19 and 20 |
+| Pre-marriage protocols (*Протоколи передшлюбних опитувань*) | TsDIAL Lviv, fond 201 opis 4a, many on ARCHIUM |
+| Probate, guardianship and land-registry files of the district courts | state archives; the unit titles on szukajwarchiwach name people |
+| Episcopal and official acts, visitations, witness testimonies | CAAK Kraków (`caak.upjp2.edu.pl`), series `AEp`, `AOff`, `AV` |
+| Chapter and consistory acts of the Sandomierz diocese | `bc.bdsandomierz.pl` (DjVu) |
+| Court, land and Crown Metrica indexes and scans | `zrodlacyfrowe.pl` (what guests may see, without an account) |
+
+## Volunteers' photographs of parish books
+
+| Source | What it holds |
+|---|---|
+| Rodzina w Źródłach (`zdjecia.rodzinawzrodlach.pl`) | books photographed in archives and parishes, with a PDF inventory; non-commercial use, cite the photographer |
+| Lubgens (`fotolubgens.lubgens.eu`) | Lublin region: photos of parish books and banns. The index site `regestry.lubgens.eu` refuses scripts (403): browser |
+| `parafie.genealodzy.pl` | which parishes have books, where and for which years |
+| `moremaiorum.pl` | among other guides, a list of the duplicate books kept by parishes of the Przemyśl archdiocese (as of 1928) |
+
+## Closed to automation (checked December 2026)
+
+Their robots.txt or a block says no to scripts and agents: BaSIA, Genealogy Indexer, Matricula,
+BillionGraves, `stevemorse.org`, the search pages of ANNO and of dLibra libraries (`/results`). The user
+searches them; you prepare the names, spellings, years and places, and read what they bring back.
+
 ## Places: gazetteer and names register
 
 | | |
@@ -133,7 +192,8 @@ village belonged to".
 
 ## More indexes and scans, no script
 
-Search these in the user's browser; there is no script for them.
+No script for these. Search them in the user's browser, except BaSIA, which its robots.txt closes to
+automation: there the user searches (list above).
 
 | Source | What it holds |
 |---|---|
@@ -171,15 +231,22 @@ the next section. Checked November 2026.
 - **The years in a title are the unit's range**, not a promise that every year is inside: map the
   volume before reading (`scans.md`).
 
+- **Pages in the viewer can be out of order**, and a unit can hold years or a village its title doesn't
+  name: read the page headers, not the position.
+
 ## Need a real browser or an account
 
 | Source | Why | Worth it for |
 |---|---|---|
 | `szukajwarchiwach.gov.pl` | bot protection (Imperva); a real browser passes | scans of parish and civil books, PUR files, court files, every AP inventory |
 | Gesher Galicia | JavaScript app; some content for members | Galician records incl. Jewish, record inventories, cadastral maps (see below) |
-| `genealogyindexer.org` | its robots.txt forbids `/search/` to every automated client (checked November 2026): the user searches it themselves | city directories, yizkor books, school yearbooks, and the full text of the Austro-Hungarian casualty lists 1914-1919 (*Verlustlisten*: surname, given name in German, regiment, land, district, home commune, birth year, status). The home commune is often the birthplace, which is exactly what a missing birth act hides; give the user a list of names, birth-year windows and communes to look for |
+| `genealogyindexer.org` | its robots.txt forbids `/search/` to every automated client (checked November 2026): the user searches it themselves | city directories, yizkor books, school yearbooks, and the full text of the Austro-Hungarian casualty lists (searchable by script elsewhere: "Military" above) |
 | FamilySearch | login, since November 2026 also for the catalog | indexes, the film catalog, emigrant documents (see below) |
-| `genbaza.pl` | login | more scans |
+
+**GenBaza (`genbaza.pl`) is for the user only.** It holds scans found nowhere else, but its regulations
+(§ 7) forbid automated access, and an agent driving a browser is automation. Never open it, logged in or
+not. Give the user a list (parish, book, years, what to look for, which file to save) and read the files
+they hand over.
 
 Use these through a browser session the user can see (Claude in Chrome or a DevTools MCP),
 at a human pace. Don't move their cookies into scripts or disguise a script as a browser.
@@ -203,6 +270,9 @@ attach anything to their FamilySearch tree. Checked October 2026.
   hundreds). Use it to cross-check and for parishes Geneteka doesn't cover. A record's
   "Residence Place" is often just the house number.
 - A record page has no direct scan, only "Check Image Availability", which leads to the catalog.
+
+- Give the user what they need to open it: catalog number, film and image group number, the image range
+  and what to look for. A film can open for one login and stay locked for another.
 
 **Catalog**: `/search/catalog/results?q.place=<village>`, grouped by subject (church records,
 Jewish records, Ukrainian `Метричні книги`). An entry (`/search/catalog/<id>`) gives the years

@@ -21,6 +21,7 @@ Part of pl-genealogy-tree-viewer. Made by Applied AI (https://appliedai.dev),
 https://github.com/plrojek/agent-skills
 """
 import argparse
+import heapq
 import html
 import importlib.util
 import json
@@ -150,6 +151,56 @@ def load_config(path):
     return mod
 
 
+def uncertain_links(people, fams, anchors):
+    """{person: [grade, [children]]} for everyone joined to the family only through a guessed parent link.
+
+    grade is the weakest link on the best way ("praw" or "hip"), children are the people on that way whose
+    parents are a guess. The person may be certain (their own act survives): what is uncertain is that they
+    are this family's ancestor. Ancestors of an anchor are graded on the straight way UP from the anchor,
+    because that is what a reader asks; everyone else on the best way to the largest certain group."""
+    rank, grades = {"": 0, "praw": 1, "hip": 2}, ("", "praw", "hip")
+    real = {x for x, p in people.items() if p["t"] != "luka"}
+    def guess(fid, child):
+        return (people[child].get("hpt") or "hip") if child in fams[fid].get("hc", ()) else ""
+    near = {x: [] for x in real}
+    for fid, f in fams.items():
+        ps = [x for x in (f.get("h"), f.get("w")) if x in real]
+        if len(ps) == 2:
+            near[ps[0]].append((ps[1], "", None)); near[ps[1]].append((ps[0], "", None))
+        for c in f["c"]:
+            if c not in real: continue
+            for x in ps:
+                near[x].append((c, guess(fid, c), c)); near[c].append((x, guess(fid, c), c))
+    core, seen = [], set()
+    for x in sorted(real):
+        if x in seen: continue
+        group = [x]; seen.add(x)
+        for y in group:
+            for z, g, _ in near[y]:
+                if not g and z not in seen: seen.add(z); group.append(z)
+        if len(group) > len(core): core = group
+    def up(x):
+        for fid in people[x]["fc"]:
+            f = fams.get(fid) or {}
+            ps = [y for y in (f.get("h"), f.get("w")) if y in real]
+            if ps: return [(y, guess(fid, x) or ("hip" if people[y]["t"] == "hip" else ""), x) for y in ps]
+        return []
+    def spread(start, step):
+        best = {x: (0, 0, ()) for x in start}
+        heap = [(0, 0, x, ()) for x in sorted(start)]
+        while heap:                                     # the weakest grade first, then the number of guesses
+            k, n, x, via = heapq.heappop(heap)
+            if best[x][:2] < (k, n): continue
+            for y, g, c in step(x):
+                new = (max(k, rank[g]), n + bool(g), via + ((c,) if g else ()))
+                if new[:2] < best.get(y, (9, 9))[:2]:
+                    best[y] = new; heapq.heappush(heap, (new[0], new[1], y, new[2]))
+        return best
+    best = spread(core, near.__getitem__)
+    best.update(spread([a for a in anchors if a in real], up))
+    return {x: [grades[k], list(via)] for x, (k, n, via) in best.items() if k}
+
+
 def build(cfg_path, template=None, out=None, quiet=False, atlas=True):
     say = (lambda *a: None) if quiet else print
     cfg = load_config(cfg_path)
@@ -226,9 +277,9 @@ def build(cfg_path, template=None, out=None, quiet=False, atlas=True):
                        "no": [e["note"]] if e.get("note") else [], "fc": [], "fs": [fid], "t": e.get("tier", "")}
         dashed = 1 if e.get("dashed", True) else 0
         fams[fid] = {"id": fid, "h": xid if e.get("sex", "M") != "F" else None, "w": xid if e.get("sex") == "F" else None,
-                     "c": [child], "md": "", "mp": "", "hp": dashed}
+                     "c": [child], "md": "", "mp": ""}
         people[child]["fc"].append(fid)
-        if dashed: people[child]["hp"] = 1
+        if dashed: fams[fid]["hc"] = [child]; people[child]["hp"] = 1
         if e.get("unknown_spouse"):
             lab, step = e["unknown_spouse"]
             wid = "@XW" + xid.strip("@") + "@"
@@ -238,17 +289,23 @@ def build(cfg_path, template=None, out=None, quiet=False, atlas=True):
             fams[fid]["w" if fams[fid]["h"] else "h"] = wid
 
     # ---------------------------------------------------------- branches attached on a hypothesis
+    # The doubt belongs to ONE child: fams[fid]["hc"] lists the children whose parents are a guess. The
+    # couple and its other children stay as certain as their own records make them.
     for ckey, (fid, tier, why) in get("HYPOTHESIS_LINKS", {}).items():
         kid = one(ckey, "HYPOTHESIS_LINKS")
         if not kid: continue
         if fid not in fams:
             problems.append(f"HYPOTHESIS_LINKS: no family {fid}"); continue
-        fams[fid]["hp"] = 1
+        fams[fid].setdefault("hc", []).append(kid)
         if kid not in fams[fid]["c"]: fams[fid]["c"].append(kid)
         if fid not in people[kid]["fc"]: people[kid]["fc"].insert(0, fid)
         people[kid].update(hp=1, hpt=tier, hw=why)
-        for x in (fams[fid]["h"], fams[fid]["w"]):
-            if x and people.get(x) and people[x]["t"] != "akt": people[x]["t"] = tier
+    # parents known from nothing but the guessed child share its tier; a couple with children of its own does not
+    for ckey, (fid, tier, _) in get("HYPOTHESIS_LINKS", {}).items():
+        f = fams.get(fid)
+        if not f or set(f["c"]) - set(f.get("hc", [])): continue
+        for x in (f["h"], f["w"]):
+            if x and people.get(x) and people[x]["t"] not in ("akt", "luka"): people[x]["t"] = tier
 
     # ---------------------------------------------------------- lines (one anchor per branch)
     BR = []
@@ -428,11 +485,14 @@ def build(cfg_path, template=None, out=None, quiet=False, atlas=True):
               and not all("KANDYDAT" in r or "CANDIDATE" in r for _, r in pp["sd"])]
     for x in raised: people[x]["t"] = "akt"
 
+    # ---------------------------------------------------------- who is connected only through a guess
+    for pid, v in uncertain_links(people, fams, [a for a, _, _ in BR]).items(): people[pid]["lk"] = v
+
     # ---------------------------------------------------------- evidence: what each act proves
     def parents_fid(child, parent):
         for fid in people[child]["fc"]:
             f = fams.get(fid) or {}
-            if not f.get("hp") and parent in (f.get("h"), f.get("w")): return fid
+            if child not in f.get("hc", ()) and parent in (f.get("h"), f.get("w")): return fid
         return None
 
     def couple_fid(a, b):
@@ -544,6 +604,8 @@ def build(cfg_path, template=None, out=None, quiet=False, atlas=True):
         for g in lnof.values(): lc[people[g]["n"]] = lc.get(people[g]["n"], 0) + 1
         say("grandparents' lines:", ", ".join(f"{k} {v}" for k, v in lc.items()) or "none",
             f"| path bar starts at: {people[root]['n'] if root else 'the person with most descendants (set ME)'}")
+    lk = [p["lk"][0] for p in real if p.get("lk")]
+    if lk: say(f"joined only through a guessed link: {lk.count('praw')} probable, {lk.count('hip')} possible")
     say("tiers:", tiers, "| raised to akt by an act:", len(raised))
     say("evidence: births %(ur)d, deaths %(zm)d, weddings %(sl)d, parent-child %(rd)d, marriages %(zw)d" % tally)
     if missing: say(f"!! {len(missing)} walls without a description in WALLS:", ", ".join(missing[:12]) + (" …" if len(missing) > 12 else ""))

@@ -81,6 +81,7 @@ def poster_people(db):
         fam = next((fams[f] for f in p.get("fc") or [] if f in fams and (fams[f].get("h") or fams[f].get("w"))), {})
         out[pid] = {"name": str(p.get("n") or ""), "surname": str(p.get("sn") or ""),
                     "born": year(p.get("by")), "died": year(p.get("dy")),
+                    **({"certainty": p["lk"][0]} if p.get("lk") else {}),
                     "parents": [None if not x or (people.get(x) or {}).get("t") == "luka" else x
                                 for x in (fam.get("h"), fam.get("w"))]}
     return out

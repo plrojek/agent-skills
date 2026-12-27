@@ -426,6 +426,7 @@ button.act{border-color:var(--acc);color:var(--acc)}
 .fseg.c > path:first-child{fill:var(--hi);stroke:var(--acc);stroke-width:2}
 .fseg.empty{cursor:default} .fseg.empty > path:first-child{fill:none;stroke-dasharray:3 4;opacity:.7}
 .fseg.t-luka > path:first-child{fill:none;stroke:var(--t-luka);stroke-dasharray:4 3}
+.lkgo{font:inherit;color:var(--acc);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
 .fseg.hyp > path:first-child{stroke:var(--t-hip);stroke-dasharray:6 4;stroke-width:1.6}
 .fseg .ftier{fill:none;stroke-width:3.5;stroke-linecap:round}
 .fseg text{fill:var(--ink);font-weight:600;pointer-events:none}
@@ -601,7 +602,7 @@ body.atlas-mode #madeby .lt{display:none} body.atlas-mode #madeby .dk{display:bl
     </nav>
     <button id="start">O drzewie</button>
     <button id="back" disabled title="Wróć do poprzedniego widoku"><svg class="barr" viewBox="0 0 16 16" aria-hidden="true"><path d="M14.5 8H3.6M8.2 3.2 3.4 8l4.8 4.8" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/></svg>Wstecz</button>
-    <span id="genwrap" style="font-size:12px;color:var(--dim);white-space:nowrap">pokoleń&nbsp;<button id="less" style="padding:3px 8px">&minus;</button><b id="gen" style="margin:0 5px">9&nbsp;/&nbsp;9</b><button id="more" style="padding:3px 8px">+</button></span>
+    <span id="genwrap" title="Ile pokoleń w górę / w dół od osoby w środku" style="font-size:12px;color:var(--dim);white-space:nowrap">pokoleń&nbsp;<button id="less" style="padding:3px 8px">&minus;</button><b id="gen" style="margin:0 5px"></b><button id="more" style="padding:3px 8px">+</button></span>
   </div>
 </header>
 <div id="pathbar"></div>
@@ -674,14 +675,14 @@ let HILITE = false;   // dim everyone but the selected person's relatives?
 let SIDEK  = false;   // add side relatives (ancestors' siblings and their descendants)? OFF by default
 
 /* A hypothetical branch = everything that falls off the core of the tree once the family edges
-   marked `hp` are removed. Computed once at start: build the graph without those edges and keep
+   to the children listed in a family's `hc` (their parents are a guess) are removed. Computed once at start: build the graph without those edges and keep
    the largest connected component as the core. */
+const hypEdge = (fid,c) => !!(fid && F[fid] && (F[fid].hc||[]).includes(c));   // the doubt belongs to one child, not to the family
 const HYPOFF = (()=>{
   const adj={}, add=(a,b)=>{ if(!a||!b) return; (adj[a]=adj[a]||[]).push(b); (adj[b]=adj[b]||[]).push(a); };
   for(const f of Object.values(F)){
     add(f.h,f.w);
-    if(f.hp) continue;                       // this is the hypothetical edge
-    for(const c of f.c){ add(f.h,c); add(f.w,c); }
+    for(const c of f.c) if(!hypEdge(f.id,c)){ add(f.h,c); add(f.w,c); }
   }
   const seen=new Set(), comps=[];
   for(const id of Object.keys(P)){
@@ -694,15 +695,15 @@ const HYPOFF = (()=>{
   const core=new Set(comps[0]||[]);
   // which components rejoin the core once the hypothetical edges are restored
   const hpadj={};
-  for(const f of Object.values(F)) if(f.hp)
-    for(const c of f.c) for(const q of [f.h,f.w]) if(q && c){
+  for(const f of Object.values(F))
+    for(const c of (f.hc||[])) for(const q of [f.h,f.w]) if(q && c){
       (hpadj[c]=hpadj[c]||[]).push(q); (hpadj[q]=hpadj[q]||[]).push(c); }
   const off=new Set();
-  for(const c of comps.slice(1)){
-    const hangs = c.some(id=>(hpadj[id]||[]).some(y=>core.has(y)));
-    const lone  = c.length===1 && P[c[0]].t==="hip";   // a loose person marked as a hypothesis
-    if(hangs || lone) for(const id of c) off.add(id);
-  }
+  for(let more=true; more;){ more=false;                // a guess can hang on a guess: repeat until nothing joins
+    for(const c of comps.slice(1)){ if(off.has(c[0])) continue;
+      const hangs = c.some(id=>(hpadj[id]||[]).some(y=>core.has(y) || off.has(y)));
+      const lone  = c.length===1 && P[c[0]].t==="hip";   // a loose person marked as a hypothesis
+      if(hangs || lone){ for(const id of c) off.add(id); more=true; } } }
   return off;
 })();
 
@@ -712,7 +713,8 @@ const vis = id => (id && P[id]
 /* A line (BRF) never hides people in the drawing. Filtering the drawing by line hid a person's own
    children whenever they had been assigned to the other parent's line (each person has exactly one line). */
 const par = id => { const p=P[id]; if(!p||!p.fc.length) return {};
-  for(const fi of p.fc){ const f=fam(fi), h=vis(f.h), m=vis(f.w);
+  for(const fi of p.fc){ if(!SHOWH && hypEdge(fi,id)) continue;
+    const f=fam(fi), h=vis(f.h), m=vis(f.w);
     if(h||m) return {f:h,m,fid:fi}; }
   return {}; };
 function wrap2(s,max){ const w=s.split(" "); let a="",b="";
@@ -867,7 +869,7 @@ function kinship(me,id){
 
 /* ---------- layout ---------- */
 let focusId = ROOT, pathSet=new Set(), pathArr=null, PICK=null;
-let UP=9, DN=9, PAIR=true, selId=null, MODE='all';
+let UP=Infinity, DN=Infinity, PAIR=true, selId=null, MODE='all';
 
 /* ---------- FAMILY view: couples as one node, spacing from contours ----------
    The rules this layout stands on:
@@ -1197,7 +1199,7 @@ function crumbsUpdate(){
 }
 let ATLAS=null;
 function render(){
-  crumbsUpdate();
+  crumbsUpdate(); genlab();
   if(MODE==="atlas"){ ATLAS?.refresh(); return; }
   if(MODE==="fan"){ renderFan(); return; }
   if(MODE==="time"){ renderTime(); return; }
@@ -1216,12 +1218,13 @@ function render(){
   vp.append(gR,gL,gE,gA,gN);
   RUNS=drawLines(gR, nodes, W, Hh, GYY);
   const minX=Math.min(...nodes.map(n=>n.x))-W/2-14;
-  const LAB={"-7":"7 pokoleń wstecz","-6":"6 pokoleń wstecz","-5":"praprapradziadkowie",
+  const LAB={"-5":"praprapradziadkowie",
              "-4":"prapradziadkowie","-3":"pradziadkowie","-2":"dziadkowie","-1":"rodzice",
              "0":"pokolenie osoby","1":"dzieci","2":"wnuki","3":"prawnuki","4":"praprawnuki"};
+  const lab=g=>LAB[g] || (g<0 ? -g+" pokoleń wstecz" : "");
   const rows=all?[]:[...new Set(nodes.map(n=>n.y))].sort((a,b)=>a-b);
-  for(const y of rows){ const g=Math.round(y/GY); if(LAB[g])
-    gL.append(el("text",{x:minX,y:y+4,"text-anchor":"end",class:"band"},LAB[g])); }
+  for(const y of rows){ const g=Math.round(y/GY); if(lab(g))
+    gL.append(el("text",{x:minX,y:y+4,"text-anchor":"end",class:"band"},lab(g))); }
   for(const l of (labels||[])) gL.append(el("text",{x:l.x,y:l.y,class:"cl"},l.s));
   for(const e of edges){
     if(e.t==="fam"){                               // family: from the middle of the couple (or from the parent) to each child
@@ -1281,7 +1284,7 @@ function render(){
       g.append(el("text",{x:tx,y:all?8:11,"font-size":all?"9.5px":"11.5px"},w2[1]));
     } else {
       const maxc = all ? (has?16:20) : (has ? 19 : 25);
-      const uk = (p.t==="hip"||p.t==="praw") ? p.t : (p.hp ? (p.hpt||"hip") : "");
+      const uk = (p.t==="hip"||p.t==="praw") ? p.t : p.hp ? (p.hpt||"hip") : p.lk ? p.lk[0] : "";
       const nmx = maxc - (uk?3:0);
       let nm=p.n; if(nm.length>nmx) nm=nm.slice(0,nmx-1)+"…";
       const nt=el("text",{x:tx,y:all?-2:-4,"font-size":all?"10.5px":null},nm);
@@ -1289,6 +1292,7 @@ function render(){
         const q=el("tspan",{class:"unc",fill:"var(--t-"+uk+")"}," (?)");
         q.append(el("title",{}, p.t==="hip"  ? "hipoteza — powiązanie nie jest udowodnione"
                             : p.t==="praw" ? "poszlaka — indeks, rejestr albo przekaz rodzinny, bez aktu"
+                            : !p.hp ? lkName(p)+" — patrz karta osoby"
                             : (p.hpt==="praw" ? "rodzice wpięci na poszlakę — patrz karta osoby"
                                               : "rodzice wpięci hipotetycznie — patrz karta osoby")));
         nt.append(q);
@@ -1312,10 +1316,10 @@ function render(){
     if(gnTxt){
       const l1=el("tspan",{x:0,dy:"-0.45em",class:"gn"},cut(gnTxt, all?13:15));
       const l2=el("tspan",{x:0,dy:"1.0em"},cut(snTxt, all?12:13));
-      if(p.t==="hip"||p.t==="praw"||p.hp) l2.textContent += " (?)";
+      if(p.t==="hip"||p.t==="praw"||p.hp||p.lk) l2.textContent += " (?)";
       lab.setAttribute("y",0); lab.append(l1,l2);
     } else { lab.setAttribute("y", all?7:9);
-      lab.textContent = snTxt + ((p.t!=="luka" && (p.t==="hip"||p.t==="praw"||p.hp)) ? " (?)" : ""); }
+      lab.textContent = snTxt + ((p.t!=="luka" && (p.t==="hip"||p.t==="praw"||p.hp||p.lk)) ? " (?)" : ""); }
     g.append(lab);
     g.addEventListener("click",ev=>{ ev.stopPropagation(); if(moved) return;
        if(relPick(n.id)) return;
@@ -1332,10 +1336,35 @@ function render(){
 /* ---------- FAN: the centre person's ancestors on a half circle ----------
    Ahnentafel numbering: person = 1, father = 2, mother = 3, father's father = 4 … Generation g has 2^g slots,
    the father's line on the left, the mother's on the right. An empty slot is drawn only above a known person,
-   so it shows where knowledge ends. Walls and hypothetically attached parents get a dashed outline, as on tiles.
+   so it shows where knowledge ends. Walls and everyone beyond a hypothetically attached parent get a dashed outline.
+   Up to 7 generations every slot has its place. Deeper, equal slots would be thinner than a letter, so only known
+   people get an angle, as wide as their text and their ancestors need, and a branch with no more ancestors ends.
    Click on a slot = that person in the centre of the fan (and their card). */
-const FAN_R0=78, FAN_W=[0,84,84,84,112,124,132,132];
-const fanR = g => { let r=FAN_R0; for(let i=1;i<=g;i++) r+=FAN_W[i]; return r; };
+const FAN_R0=78, FAN_W=[0,84,84,84,112,124,132,132], FAN_EVEN=7;
+const fanR = (g,r0=FAN_R0,w=FAN_W) => { let r=r0; for(let i=1;i<=g;i++) r+=w[Math.min(i,w.length-1)]; return r; };
+/* rings of {a,g,id,child,hyp}: a = Ahnentafel number, id null above a known person, hyp = a guessed link on the way */
+function ancRings(id,G){
+  const L=[[{a:1,g:0,id,child:null,hyp:false}]];
+  for(let g=1; g<=G; g++){ const ring=[];
+    for(const c of L[g-1]){ if(!c.id || P[c.id].t==="luka") continue;
+      const pr=par(c.id), hyp=c.hyp || hypEdge(pr.fid,c.id);
+      ring.push({a:2*c.a,g,id:pr.f||null,child:c,hyp:hyp && !!pr.f}, {a:2*c.a+1,g,id:pr.m||null,child:c,hyp:hyp && !!pr.m}); }
+    if(!ring.length) break; L.push(ring); }
+  return L;
+}
+/* gives every slot its angles a0–a1; returns the factor for the radii (more than 1 when the names need more room) */
+function fanAngles(L,R){
+  const known=L.filter(ring=>ring.some(s=>s.id && P[s.id].t!=="luka")).length-1;      // walls and empty slots don't count
+  if(known<=FAN_EVEN){ for(const ring of L.slice(1)) for(const s of ring){ const n=2**s.g; s.a0=Math.PI+(s.a-n)*Math.PI/n; s.a1=s.a0+Math.PI/n; } return 1; }
+  const up=new Map();
+  for(const ring of L.slice(1)) for(const s of ring) if(s.id) up.set(s.child,[...(up.get(s.child)||[]),s]);
+  const need=s=>{ s.w=Math.max(s.g ? (s.g<=3 ? 78 : 13)/((R(s.g-1)+R(s.g))/2) : 0, (up.get(s)||[]).reduce((t,x)=>t+need(x),0)); return s.w; };
+  const root=L[0][0]; need(root);
+  const place=(s,a0,da)=>{ s.a0=a0; s.a1=a0+da; const us=up.get(s)||[], sum=us.reduce((t,x)=>t+x.w,0); let a=a0;
+    for(const x of us){ const d=da*x.w/sum; place(x,a,d); a+=d; } };
+  place(root,Math.PI,Math.PI);
+  return Math.max(1,root.w/Math.PI);
+}
 const fpt = (r,a) => (r*Math.cos(a)).toFixed(1)+","+(r*Math.sin(a)).toFixed(1);
 const arcPath = (r0,r1,a0,a1) => `M${fpt(r1,a0)} A${r1},${r1} 0 0 1 ${fpt(r1,a1)} L${fpt(r0,a1)} A${r0},${r0} 0 0 0 ${fpt(r0,a0)} Z`;
 function fanText(sg,p,g,r0,r1,a0,a1){
@@ -1349,16 +1378,16 @@ function fanText(sg,p,g,r0,r1,a0,a1){
   const len = tang ? rm*(a1-a0) : (r1-r0);
   const maxc = Math.max(3, Math.floor((len-10)/(fs*0.58)));
   const cut = (x,n) => x.length>n ? x.slice(0,n-1)+"…" : x;
-  const lines = g<=4 ? [gn,sn,yrs] : g===5 ? [(gn+" "+sn).trim(), yrs] : [(gn+" "+sn).trim()];
-  const ls = lines.filter((x,i)=>x || i===0), lh=fs*1.18, y0=-(ls.length-1)*lh/2+fs*0.35;
+  const lh=fs*1.18, fit=tang ? 3 : Math.floor((rm*(a1-a0)-3)/lh);
+  const lines = g<=4 && fit>2 ? [gn,sn,yrs] : fit>1 ? [(gn+" "+sn).trim(), yrs] : [(gn+" "+sn).trim()];
+  const ls = lines.filter((x,i)=>x || i===0), y0=-(ls.length-1)*lh/2+fs*0.35;
   const t=el("text",{transform:`translate(${fpt(rm,am)}) rotate(${rot.toFixed(1)})`,"text-anchor":"middle","font-size":fs+"px"});
   ls.forEach((x,i)=>t.append(el("tspan",{x:0,y:(y0+i*lh).toFixed(1),class:(yrs && i===ls.length-1 && x===yrs)?"fy":""},cut(x,maxc))));
   sg.append(t);
 }
 function renderFan(){
   vp.replaceChildren(); POS={};
-  const G=Math.min(UP,7), slot=[null,focusId];
-  for(let a=2;a<2**(G+1);a++){ const c=slot[a>>1]; let v=null; if(c){ const pr=par(c); v=(a%2===0)?pr.f:pr.m; } slot.push(v||null); }
+  const L=ancRings(focusId, Math.min(UP, genMax(focusId)+1)), k=fanAngles(L,fanR), R=g=>g ? fanR(g)*k : FAN_R0;
   const g0=el("g"); vp.append(g0);
   const pc=P[focusId];
   const cg=el("g",{class:"fseg c "+(pc.s||"U")});
@@ -1368,13 +1397,11 @@ function renderFan(){
   [[sp>0?cn.slice(0,sp):cn,-44],[sp>0?cn.slice(sp+1):"",-27],[life(pc),-10]].forEach(([x,y],i)=>{ if(x) ct.append(el("tspan",{x:0,y,class:i===2?"fy":""},x)); });
   cg.append(ct); cg.addEventListener("click",ev=>{ ev.stopPropagation(); if(moved) return; if(relPick(focusId)) return; selId=focusId; side(focusId); });
   g0.append(cg);
-  for(let g=1; g<=G; g++){
-    const n=2**g, r0=fanR(g-1), r1=fanR(g);
-    for(let i=0;i<n;i++){
-      const a=n+i, id=slot[a], child=slot[a>>1];
-      if(!id && !(child && P[child] && P[child].t!=="luka")) continue;
-      const a0=Math.PI+i*Math.PI/n, a1=Math.PI+(i+1)*Math.PI/n, p=id ? P[id] : null;
-      const pf=child ? par(child).fid : null, hyp=!!(id && pf && F[pf] && F[pf].hp);
+  for(let g=1; g<L.length; g++){
+    const r0=R(g-1), r1=R(g);
+    for(const {id,a0,a1,hyp} of L[g]){
+      if(a0===undefined) continue;                       // an unknown ancestor in a deep fan gets no room
+      const p=id ? P[id] : null;
       const cls="fseg "+(p ? (p.s||"U")+" t-"+(p.t||"none") : "empty")+(hyp?" hyp":"")
         +(id && id===selId ? " sel" : "")+(FIND && id ? (FIND.ids.has(id) ? " hit" : " nohit") : "");
       const lk=p && p.ln, sg=el("g",{class:cls+((lk && LND[lk]) ? " ln" : "")});
@@ -1382,7 +1409,7 @@ function renderFan(){
       sg.append(el("path",{d:arcPath(r0,r1,a0,a1)}));
       if(p && p.t && p.t!=="luka") sg.append(el("path",{class:"ftier",stroke:`var(--t-${p.t})`,
         d:`M${fpt(r1-3,a0+.006)} A${r1-3},${r1-3} 0 0 1 ${fpt(r1-3,a1-.006)}`}));
-      if(p){ fanText(sg,p,g,r0,r1,a0,a1); sg.append(el("title",{}, p.n.replace(/^❓ /,"")+(life(p)?" · "+life(p):"")+(hyp?" · rodzice wpięci hipotetycznie":"")));
+      if(p){ fanText(sg,p,g,r0,r1,a0,a1); sg.append(el("title",{}, p.n.replace(/^❓ /,"")+(life(p)?" · "+life(p):"")+(hyp?" · po drodze rodzice bez aktu":"")));
         sg.addEventListener("click",ev=>{ ev.stopPropagation(); if(moved) return; if(relPick(id)) return; go(id); }); }
       g0.append(sg);
     }
@@ -1469,6 +1496,8 @@ const AI_THEME={
 };
 const AI_TIERS=[["akt","potwierdzone dokumentem"],["praw","prawdopodobne"],["hip","hipoteza"]];
 const AI_GEN=["","Rodzice","Dziadkowie","Pradziadkowie","Prapradziadkowie","3× pradziadkowie","4× pradziadkowie","5× pradziadkowie"];
+const aiGen = g => AI_GEN[g] || (g-2)+"× pradziadkowie";
+const AI_ALL=99;                                         // "all generations", however many there are
 const AI_DEF={layout:"fan", gens:5, dates:"lata", places:false, photos:true, empty:true, tiers:true, sex:true,
   living:true, theme:"jasny", format:"png", width:3000};
 const AI_O={...AI_DEF};
@@ -1509,16 +1538,7 @@ function aiFacts(p,o){
   if(bp) out.push(bp);
   return out;
 }
-/* slots in Ahnentafel numbering: 1 = the person, 2 = father, 3 = mother, 4 = father's father … */
-function aiSlots(id,G){
-  const s=[null,id];
-  for(let a=2;a<2**(G+1);a++){ const c=s[a>>1]; let v=null;
-    if(c && P[c].t!=="luka"){ const pr=par(c); v=(a%2===0) ? pr.f : pr.m; }
-    s.push(v||null); }
-  return s;
-}
-const aiHyp = (s,a) => { const c=s[a>>1], fid=c ? par(c).fid : null; return !!(s[a] && fid && F[fid] && F[fid].hp); };
-const aiGap = (s,a) => !s[a] && a>1 && s[a>>1] && P[s[a>>1]].t!=="luka";   // an empty field above a known person
+const aiRings = o => ancRings(AI_ID, Math.min(o.gens, genMax(AI_ID)+1));
 
 /* ---- fan: a half circle as in the Wachlarz view, father's line on the left, mother's on the right ---- */
 function aiFanText(o,th,p,g,r0,r1,a0,a1){
@@ -1536,10 +1556,10 @@ function aiFanText(o,th,p,g,r0,r1,a0,a1){
   return `<text transform="translate(${fpt(rm,am)}) rotate(${rot.toFixed(1)})" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${wall ? th.dim : th.ink}">${t}</text>`;
 }
 function aiFan(o,th,info){
-  const G=o.gens, s=aiSlots(AI_ID,G), pc=P[AI_ID], nm=aiName(pc), facts=aiFacts(pc,o);
+  const L=aiRings(o), G=L.length-1, pc=P[AI_ID], nm=aiName(pc), facts=aiFacts(pc,o);
   const photo=o.photos ? aiPhoto(AI_ID) : "", ls=[nm.full,...facts];
   const R0=Math.max(86, 26+ls.length*17+(photo ? 80 : 0)), WR=[0,88,88,88,112,124,132,132];
-  const R=g=>{ let r=R0; for(let i=1;i<=g;i++) r+=WR[i]; return r; };
+  const k=fanAngles(L,g=>fanR(g,R0,WR)), R=g=>g ? fanR(g,R0,WR)*k : R0;
   const out=[];
   out.push(`<path d="M${-R0},0 A${R0},${R0} 0 0 1 ${R0},0 Z" fill="${th.hi}" stroke="${th.acc}" stroke-width="2"/>`);
   const yl=i=>-12-(ls.length-1-i)*17;
@@ -1549,11 +1569,11 @@ function aiFan(o,th,info){
       `<image xlink:href="${photo}" x="-34" y="${cy-34}" width="68" height="68" preserveAspectRatio="xMidYMid slice" clip-path="url(#aic0)"/>`,
       `<circle cx="0" cy="${cy}" r="34" fill="none" stroke="${th.acc}" stroke-width="1.5"/>`); }
   for(let g=1; g<=G; g++){
-    const n=2**g, r0=R(g-1), r1=R(g);
-    for(let i=0;i<n;i++){
-      const a=n+i, id=s[a], p=id ? P[id] : null;
-      if(!p && !(o.empty && aiGap(s,a))) continue;
-      const a0=Math.PI+i*Math.PI/n, a1=Math.PI+(i+1)*Math.PI/n, hyp=aiHyp(s,a), wall=p && p.t==="luka";
+    const r0=R(g-1), r1=R(g);
+    for(const {id,a0,a1,hyp} of L[g]){
+      const p=id ? P[id] : null;
+      if(a0===undefined || (!p && !o.empty)) continue;
+      const wall=p && p.t==="luka";
       let fill=th.panel, stroke=th.line, dash="", sw=1.2;
       if(!p){ fill="none"; dash="3 4"; info.empty++; }
       else if(wall){ fill="none"; stroke=th.t.luka; dash="4 3"; info.empty++; }
@@ -1572,9 +1592,10 @@ function aiFan(o,th,info){
 
 /* ---- tree: the person on the left, ancestors to the right; father above, mother below ---- */
 function aiTree(o,th,info){
-  const G=o.gens, s=aiSlots(AI_ID,G), N=2**(G+1);
-  const shown=a=> a<N && (s[a] ? true : (o.empty && aiGap(s,a)));
-  const all=[]; for(let a=1;a<N;a++) if(shown(a)) all.push(a);
+  const slots=new Map(aiRings(o).flat().map(x=>[x.a,x])), s={};
+  for(const [a,x] of slots) s[a]=x.id;
+  const shown=a=> !!s[a] || (o.empty && slots.has(a));
+  const all=[...slots.keys()].filter(shown);
   const nF=Math.max(0,...all.map(a=>s[a] ? aiFacts(P[s[a]],o).length : 0));
   const ph=o.photos && all.some(a=>s[a] && aiPhoto(s[a]));
   const BW=ph ? 262 : 222, BH=Math.max(ph ? 64 : 0, 38+nF*16), GX=46, GY=12, HD=30;
@@ -1586,10 +1607,10 @@ function aiTree(o,th,info){
   const X=a=>Math.floor(Math.log2(a))*(BW+GX), YY=a=>HD+Y[a]*(BH+GY);
   const lines=[], boxes=[], heads=[];
   const deep=Math.max(...all.map(a=>Math.floor(Math.log2(a))));
-  for(let g=1; g<=deep; g++) heads.push(`<text x="${g*(BW+GX)+BW/2}" y="14" text-anchor="middle" font-size="12" letter-spacing=".5" fill="${th.dim}">${aiX(AI_GEN[g]||("pokolenie "+g))}</text>`);
+  for(let g=1; g<=deep; g++) heads.push(`<text x="${g*(BW+GX)+BW/2}" y="14" text-anchor="middle" font-size="12" letter-spacing=".5" fill="${th.dim}">${aiX(aiGen(g))}</text>`);
   for(const a of all){
-    const x=X(a), y=YY(a), id=s[a], p=id ? P[id] : null, hyp=aiHyp(s,a), wall=p && p.t==="luka";
-    if(a>1){ const c=a>>1, cx=X(c)+BW, cy=YY(c)+BH/2, mx=cx+GX/2;
+    const x=X(a), y=YY(a), id=s[a], p=id ? P[id] : null, hyp=slots.get(a).hyp, wall=p && p.t==="luka";
+    if(a>1){ const c=Math.floor(a/2), cx=X(c)+BW, cy=YY(c)+BH/2, mx=cx+GX/2;
       lines.push(`<path d="M${cx},${cy} H${mx} V${y+BH/2} H${x}" fill="none" stroke="${hyp ? th.t.hip : th.line}" stroke-width="${hyp ? 1.6 : 1.3}"${hyp ? ' stroke-dasharray="6 4"' : ""}/>`); }
     if(!p || wall){ info.empty++;
       boxes.push(`<rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="9" fill="none" stroke="${wall ? th.t.luka : th.line}" stroke-dasharray="4 4" stroke-width="1.2"/>`,
@@ -1620,7 +1641,7 @@ function aiBuild(o, scale){
   const pad=48, title=AI_TITLE.trim(), note=AI_NOTE.trim();
   const leg=[];
   for(const [k,lab] of AI_TIERS) if(info.tiers.has(k)) leg.push({k:"t", c:th.t[k], lab});
-  if(info.hyp) leg.push({k:"h", lab:"rodzice wpięci hipotetycznie"});
+  if(info.hyp) leg.push({k:"h", lab:"przodek prawdopodobny albo możliwy: po drodze rodzice bez aktu"});
   if(info.empty) leg.push({k:"e", lab:"nieznany przodek — tu kończy się wiedza"});
   const W=Math.max(Math.ceil(r.w+2*pad), 760);
   const rows=[[]]; let rw=0;
@@ -1686,7 +1707,6 @@ const AI_PEOPLE={};
 function aiDialog(){
   let d=document.getElementById("aimg"); if(d) return d;
   d=document.createElement("div"); d.id="aimg"; d.setAttribute("role","dialog"); d.setAttribute("aria-modal","true"); d.setAttribute("aria-labelledby","ai-h");
-  const gens=[1,2,3,4,5,6,7].map(g=>`<option value="${g}">${g}</option>`).join("");
   d.innerHTML=`<div class="ai-box">
   <div class="ai-top"><h2 id="ai-h">Obraz przodków</h2><button type="button" id="ai-x" aria-label="Zamknij">&#10005;</button></div>
   <div class="ai-body">
@@ -1698,7 +1718,7 @@ function aiDialog(){
       <div class="ai-f"><span id="ai-lay">Układ</span><div class="ai-seg" role="radiogroup" aria-labelledby="ai-lay">
         <label><input type="radio" name="ai-layout" value="fan"><span>Wachlarz</span></label>
         <label><input type="radio" name="ai-layout" value="tree"><span>Drzewo</span></label></div></div>
-      <div class="ai-row"><label class="ai-f">Pokolenia<select id="ai-gens">${gens}</select></label>
+      <div class="ai-row"><label class="ai-f">Pokolenia<select id="ai-gens"></select></label>
         <label class="ai-f">Daty<select id="ai-dates"><option value="lata">lata życia</option><option value="pelne">pełne daty</option><option value="brak">bez dat</option></select></label></div>
       <label class="ai-c"><input type="checkbox" id="ai-places">Miejsca urodzenia i zgonu</label>
       <label class="ai-c"><input type="checkbox" id="ai-photos">Zdjęcia</label>
@@ -1753,11 +1773,13 @@ function aiDialog(){
 const aiLabel = id => Object.keys(AI_PEOPLE).find(k=>AI_PEOPLE[k]===id) || "";
 const aiDefTitle = () => "Przodkowie: "+aiName(P[AI_ID]).full;
 function aiSync(){
-  const d=aiDialog(), q$=s=>d.querySelector(s);
+  const d=aiDialog(), q$=s=>d.querySelector(s), G=Math.max(1,genMax(AI_ID));      // the list ends at what the tree knows about this person
+  q$("#ai-gens").innerHTML=Array.from({length:G},(_,i)=>i+1<G ? `<option value="${i+1}">${i+1}</option>` : `<option value="${AI_ALL}">${G} (wszystkie)</option>`).join("");
   q$("#ai-who").value=aiLabel(AI_ID); q$("#ai-title").value=AI_TITLE; q$("#ai-note").value=AI_NOTE;
   d.querySelectorAll("input[name=ai-layout]").forEach(r=>r.checked=(r.value===AI_O.layout));
   for(const k of ["places","photos","empty","tiers","sex","living"]) q$("#ai-"+k).checked=!!AI_O[k];
-  for(const k of ["gens","dates","theme","format","width"]) q$("#ai-"+k).value=String(AI_O[k]);
+  for(const k of ["dates","theme","format","width"]) q$("#ai-"+k).value=String(AI_O[k]);
+  q$("#ai-gens").value=String(AI_O.gens>=G ? AI_ALL : AI_O.gens);
   q$("#ai-width").disabled = AI_O.format==="svg";
 }
 function aiChanged(){
@@ -2182,9 +2204,18 @@ function bloodOf(id){
   return blo;
 }
 let BLOOD=new Set();
+/* generations known above (or below) a person, on the longest way; walls and loops end it */
+function genMax(id,down){
+  const memo=new Map(), on=new Set();
+  const go=x=>{ if(on.has(x)) return 0; if(memo.has(x)) return memo.get(x);
+    on.add(x); const {f,m}=down ? {} : par(x);
+    const n=(down ? kids(x) : [f,m]).filter(y=>y && vis(y) && P[y].t!=="luka").reduce((b,y)=>Math.max(b,1+go(y)),0);
+    on.delete(x); memo.set(x,n); return n; };
+  return go(id);
+}
 function ancDepth(id){
   let d=0, lvl=[id], seen=new Set([id]);
-  while(lvl.length && d<20){
+  while(lvl.length){
     const nx=[];
     for(const x of lvl){ const {f,m}=par(x);
       for(const p of [f,m]) if(p && !seen.has(p) && P[p]?.t!=="luka"){ seen.add(p); nx.push(p); } }
@@ -2196,6 +2227,20 @@ const TIER={akt:["AKT","potwierdzone dokumentem: aktem, sygnaturą archiwalną, 
             praw:["PRAWDOPODOBNE","mocna poszlaka — indeks, rejestr cmentarny albo przekaz rodzinny; samego aktu brak"],
             hip:["HIPOTEZA","trop do sprawdzenia; nie traktować jako ustalonego faktu"],
             luka:["ŚCIANA","tego nie wiemy — tutaj kończy się obecny stan wiedzy"]};
+/* `lk` (build_tree.py): this person joins the family only through a guessed parent link. They may be certain
+   themselves — what is uncertain is that they are an ancestor. The card says so and names whose parents are the guess. */
+let ANCS=null;
+const isAnc = id => { if(!ANCS){ ANCS=new Set(); const q=Object.values(LINES).map(l=>l[0]).filter(x=>P[x]);
+    while(q.length){ const x=q.pop(); for(const fi of P[x].fc){ const f=fam(fi); for(const y of [f.h,f.w]) if(y && P[y] && !ANCS.has(y)){ ANCS.add(y); q.push(y); } } } }
+  return ANCS.has(id); };
+const lkName = p => isAnc(p.id) ? (p.lk[0]==="praw" ? "prawdopodobny przodek" : "możliwy przodek")
+                                : (p.lk[0]==="praw" ? "prawdopodobne pokrewieństwo" : "możliwe pokrewieństwo");
+function lkBox(p){
+  const via=((p.lk||[])[1]||[]).filter(x=>P[x]); if(!via.length) return "";
+  return `<div class="hypbox"><b>Skąd dopisek „${esc(lkName(p))}”</b><br>Na drodze do tej osoby nie ma aktu o rodzicach: `
+    +via.map(x=>`<button type="button" class="lkgo" data-go="${x}">${esc(P[x].n)}</button>`).join(", ")
+    +`. Powód przypuszczenia jest na karcie ${via.length>1?"każdej z tych osób":"tej osoby"}.</div>`;
+}
 let LASTV=null;
 function sheet(st){ const s=document.getElementById("side");
   const w0=(!PHONE() && MODE!=="atlas" && MODE!=="grid") ? svg.getBoundingClientRect().width : 0;
@@ -2336,9 +2381,10 @@ function side(id){
     +`<div style="min-width:0"><h2>${esc(p.n)}</h2>`
     +(p.t==="luka"?"":`<div class="sub">${life(p)||"daty nieznane"}${p.mn?" · po mężu "+esc(p.mn):""}</div>`)
     +(ti?`<span class="pill ${p.t}">${ti[0]}</span>`:"")
+    +(p.lk?` <span class="pill ${p.lk[0]}">${esc(lkName(p).toUpperCase())}</span>`:"")
     +kinLine(id)
     +`</div></div>`
-    +crow("Rodzice"+(p.hp?' <span style="color:var(--t-hip)">— hipoteza</span>':""),[f,m].filter(Boolean).map(x=>chip(x,"",null,evc(E.rd&&E.rd[x]))))
+    +crow("Rodzice"+(p.hp?' <span style="color:var(--t-hip)">'+(p.hpt==="praw"?"— prawdopodobni":"— hipoteza")+'</span>':""),[f,m].filter(Boolean).map(x=>chip(x,"",null,evc(E.rd&&E.rd[x]))))
     +(()=>{ const ma=sp.filter(x=>!x.um), um=sp.filter(x=>x.um);
        return crow(ma.length>1?"Małżonkowie":"Małżonek",ma.map(x=>chip(x.sp,x.md?"ślub "+x.md:"",null,evc((E.sl&&E.sl[x.sp])||(E.zw&&E.zw[x.sp])))))
              +crow("Dziecko z",um.map(x=>chip(x.sp,"",kidsOf(x.fid)||"wspólne dziecko"))); })()
@@ -2348,7 +2394,8 @@ function side(id){
         :`<div style="font-size:11px;color:var(--dim);margin:8px 0 10px;line-height:1.5">${(p.no&&p.no.length) ? "pewne — z drzewa rodzinnego albo z relacji rodziny; szczegóły w „Źródła i uwagi” niżej" : "bez notatki źródłowej — dane pochodzą z drzewa rodzinnego"}</div>`)
     +(p.br?`<div style="font-size:11px;color:var(--dim);margin:-6px 0 12px">${esc(p.br)}${p.wn?" · nad osobą: "+esc(p.wn):""}</div>`:"")
     +(p.w?`<div class="wallbox"><b>Co jest następnym krokiem</b>${esc(p.w)}</div>`:"")
-    +(p.hw?`<div class="hypbox"><b>Dlaczego to hipoteza, a nie fakt</b><br>${esc(p.hw)}</div>`:"")
+    +(p.hw?`<div class="hypbox"><b>${p.hpt==="praw"?"Dlaczego rodzice są tylko prawdopodobni":"Dlaczego to hipoteza, a nie fakt"}</b><br>${esc(p.hw)}</div>`:"")
+    +lkBox(p)
     +hyBox(p)+cfBox(p)
     +`<dl>`;
   const add=(k,v,x)=>{ if(v) h+=`<dt>${k}</dt><dd>${esc(v)}${x||""}</dd>`; };
@@ -2953,9 +3000,13 @@ document.addEventListener("click",e=>{ const m=$("menu");
 $("wallbtn").onclick=()=>wallsView();
 $("relbtn").onclick=()=>{if(MODE==="atlas") ATLAS.openConnection(); else relStart();};
 
-const genlab=()=>$("gen").textContent=UP+" / "+DN;
-$("more").onclick=()=>{ if(UP<9){ UP++; DN++; genlab(); render(); view(); } };
-$("less").onclick=()=>{ if(UP>1){ UP--; DN--; genlab(); render(); view(); } };
+/* The limit is what the tree knows about the person in the centre, not a number: UP = DN = Infinity shows all of it. */
+function genSpan(){ const u=genMax(focusId), d=genMax(focusId,true); return {u,d,all:Math.max(u,d,1)}; }
+function genlab(){ const {u,d,all}=genSpan();
+  $("gen").textContent=Math.min(UP,u)+" / "+Math.min(DN,d); $("more").disabled=UP>=all; $("less").disabled=Math.min(UP,all)<=1;
+  $("genwrap").title=`Pokolenia w górę / w dół: ${P[focusId].n.replace(/^❓ /,"")}. W drzewie: ${u} w górę, ${d} w dół.`; }
+$("more").onclick=()=>{ const {all}=genSpan(); UP=DN=UP+1>=all ? Infinity : UP+1; render(); view(); };
+$("less").onclick=()=>{ const {all}=genSpan(); UP=DN=Math.max(1,Math.min(UP,all)-1); render(); view(); };
 
 /* ---------- filters ---------- */
 function cnt(){
@@ -3035,7 +3086,7 @@ window.addEventListener("popstate",e=>{ const s=e.state;
   const t=fromHash(); if(t && t!==focusId) navHash(t); });
 window.addEventListener("hashchange",()=>{ const t=fromHash(); if(t && t!==focusId) navHash(t); });
 try{ history.scrollRestoration="manual"; }catch(e){}
-genlab(); cnt();
+cnt();
 { const s=history.state, t=fromHash();
   if(s && s.dz && (!t || t===s.id)){ navRestore(s); if(t) coach(); }      // page reload: the same view
   else if(t){ setMode("family"); go(t,true); coach(); }

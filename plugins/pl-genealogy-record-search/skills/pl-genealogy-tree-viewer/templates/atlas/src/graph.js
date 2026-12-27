@@ -13,7 +13,7 @@ export function createGraph(database) {
   const connect = (family, from, to, type) => {
     if (!people.has(from) || !people.has(to) || from === to) return;
     const edge = { id: `${family.id}:${type}:${from}:${to}`, from, to, type,
-      familyId: family.id, hypothetical: Boolean(family.hp) };
+      familyId: family.id, hypothetical: type === "parent-child" && (family.hc || []).includes(to) };
     edges.push(edge);
     adjacency.get(from).push({ to, type: type === "parent-child" ? "child" : "spouse", edge });
     adjacency.get(to).push({ to: from, type: type === "parent-child" ? "parent" : "spouse", edge });
