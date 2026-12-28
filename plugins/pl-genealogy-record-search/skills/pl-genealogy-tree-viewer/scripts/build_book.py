@@ -145,9 +145,11 @@ def par(pid):
         if f.get("h") or f.get("w"): return f.get("h"), f.get("w"), fid
     return None, None, None
 
+def guessed(fid, child): return bool(fid and child in F[fid].get("hc", ()))   # this child's parents are a guess
+
 def known_parents(pid):
     f, m, fid = par(pid)
-    return [x for x in (f, m) if x and P[x]["t"] != "luka"], bool(fid and F[fid].get("hp"))
+    return [x for x in (f, m) if x and P[x]["t"] != "luka"], guessed(fid, pid)
 
 def spouses(pid):
     out = []
@@ -321,6 +323,22 @@ def no_given_name(pid):
     n = nm(pid).strip()
     return n == "(bez imienia)" or n == (P[pid].get("sn") or "").strip()
 
+def _ancestors():
+    seen, q = set(), [v[0] for v in LINES.values() if v and v[0] in P]
+    while q:
+        for x in par(q.pop())[:2]:
+            if x and x not in seen: seen.add(x); q.append(x)
+    return seen
+ANCESTORS = _ancestors()
+
+def link_note(pid, ci):
+    """The person can be certain and only their being an ancestor not: say it, and on whose parents it rests."""
+    grade, via = P[pid]["lk"]
+    word = "Prawdopodobny przodek" if grade == "praw" else "Możliwy przodek"
+    if pid not in ANCESTORS: word = "Prawdopodobne pokrewieństwo" if grade == "praw" else "Możliwe pokrewieństwo"
+    who = ", ".join(ref(x, ci) for x in via if x in P)
+    return f'<p class="fk"><b>{word}.</b> Bez aktu są rodzice: {who}.</p>'
+
 def entry(pid, n, ci):
     p, ev = P[pid], P[pid].get("ev", {})
     here = (ci, n)
@@ -337,13 +355,14 @@ def entry(pid, n, ci):
     if p.get("re"): fk.append(by_sex(pid, "mieszkał: ", "mieszkała: ", "mieszkał(a): ") + e(place(p["re"])))
     if fk: h.append('<p class="fk">' + " · ".join(fk) + "</p>")
     f, m, fid = par(pid)
-    hp = bool(fid and F[fid].get("hp"))
+    hp = guessed(fid, pid)
     real = [x for x in (f, m) if x and P[x]["t"] != "luka"]
     wall = next((x for x in (f, m) if x and P[x]["t"] == "luka"), None)
     if real:
         rd = ev.get("rd", {})
-        h.append(f'<p><b>Rodzice{" (hipoteza)" if hp else ""}:</b> ' + " i ".join(ref(x, ci) + (" " + dref(rd[x], here) if x in rd else "") for x in real) + "</p>")
-    if hp and p.get("hw"): h.append(f'<div class="box hyp"><b>Dlaczego to hipoteza</b> {e(p["hw"])}</div>')
+        h.append(f'<p><b>Rodzice{(" (prawdopodobni)" if p.get("hpt") == "praw" else " (hipoteza)") if hp else ""}:</b> ' + " i ".join(ref(x, ci) + (" " + dref(rd[x], here) if x in rd else "") for x in real) + "</p>")
+    if hp and p.get("hw"): h.append(f'<div class="box hyp"><b>{"Dlaczego prawdopodobni" if p.get("hpt") == "praw" else "Dlaczego to hipoteza"}</b> {e(p["hw"])}</div>')
+    if p.get("lk"): h.append(link_note(pid, ci))
     if wall: h.append(f'<div class="box wall"><b>Rodzice nieznani — ściana.</b> {e(P[wall].get("w", ""))}</div>')
     sp = spouses(pid)
     if sp:
@@ -530,7 +549,7 @@ def fan_block(root, label, title):
             f'<p class="fancap">Wszyscy znani przodkowie w linii prostej: {n} {pl(n, "osoba", "osoby", "osób")}, {G} {pl(G, "pokolenie", "pokolenia", "pokoleń")}. '
             f'Kolory: {sw(0)} ojciec ojca · {sw(1)} matka ojca · {sw(2)} ojciec matki · {sw(3)} matka matki (licząc od środka). '
             'Gdzie gałąź się kończy, dalsi przodkowie są nieznani.'
-            + (' Przerywana ramka: powiązanie z rodzicami to hipoteza.' if dashed else "") + '</p></div>')
+            + (' Przerywana ramka: po drodze jest powiązanie z rodzicami bez aktu.' if dashed else "") + '</p></div>')
 
 def common_descendant():
     """The person nearest to every chapter's anchor among those descending from all of them (ME first on a tie)."""

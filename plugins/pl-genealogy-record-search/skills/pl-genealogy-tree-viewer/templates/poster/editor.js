@@ -1,6 +1,6 @@
 // Poster configurator of pl-genealogy-tree-viewer. Made by Applied AI (https://appliedai.dev),
 // https://github.com/plrojek/agent-skills. Posters themselves carry no credit; this page's footer does.
-import { BACKGROUNDS, FORMATS, generationSettings, normalizeConfig, renderPoster, rootSiblings } from "./poster.js";
+import { ancestorDepth, BACKGROUNDS, FORMATS, generationSettings, normalizeConfig, renderPoster, rootSiblings } from "./poster.js";
 
 // Publikacja statyczna (publish.py zapisuje poster/ z <meta name="poster-static">): bez serwera podglądu.
 // Dane z people.json obok strony, ścieżki względne, SVG i PDF składane w przeglądarce (bez okna druku).
@@ -107,6 +107,8 @@ function notify(message) {
 }
 
 function syncControls() {
+  const depth = Math.max(2, ancestorDepth(people, config.root));
+  form.elements.generations.max = depth;
   for (const element of form.elements) {
     if (!element.name || !Object.hasOwn(config, element.name)) continue;
     if (element.type === "checkbox") element.checked = config[element.name];
@@ -117,7 +119,7 @@ function syncControls() {
   for (const button of document.querySelectorAll("[data-background]")) button.setAttribute("aria-pressed", button.dataset.background === config.background);
   for (const button of document.querySelectorAll("[data-label-style]")) button.setAttribute("aria-pressed", button.dataset.labelStyle === config.labelStyle);
   for (const key of ["generations", "labelScale", "labelOpacity"]) {
-    document.querySelector(`#${key}-value`).textContent = key === "generations" ? config[key] : `${Math.round(config[key] * 100)}%`;
+    document.querySelector(`#${key}-value`).textContent = key === "generations" ? config[key] >= depth ? `wszystkie (${depth})` : config[key] : `${Math.round(config[key] * 100)}%`;
   }
   document.querySelector("#haloDecay-value").textContent = config.haloDecay.toFixed(1);
   document.querySelector("#haloBlur-value").textContent = `${Math.round(config.haloBlur * 100)}%`;

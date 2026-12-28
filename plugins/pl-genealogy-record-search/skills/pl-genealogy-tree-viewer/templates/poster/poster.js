@@ -67,13 +67,16 @@ export const DEFAULT_CONFIG = {
   positions: {},
 };
 
+/** Upper bound in saved settings. The slider ends at the generations the tree knows (ancestorDepth). */
+export const MAX_GENERATIONS = 30;
+
 function bounded(value, fallback, minimum, maximum) {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.max(minimum, Math.min(maximum, value)) : fallback;
 }
 
 function isCardKey(key) {
-  return /^[1-9]\d{0,2}$/.test(key) && Number(key) <= 511 || /^sibling:@[\w-]{1,72}@$/.test(key);
+  return /^[1-9]\d{0,9}$/.test(key) && Number(key) < 2 ** MAX_GENERATIONS || /^sibling:@[\w-]{1,72}@$/.test(key);
 }
 
 export function normalizeConfig(input = {}) {
@@ -98,7 +101,7 @@ export function normalizeConfig(input = {}) {
     if (typeof input[key] === "boolean") config[key] = input[key];
   }
   for (const [key, limits] of Object.entries({
-    width: [200, 1600], height: [150, 1200], generations: [2, 9], labelOpacity: [0, 1],
+    width: [200, 1600], height: [150, 1200], generations: [2, MAX_GENERATIONS], labelOpacity: [0, 1],
     labelScale: [0.65, 1.5], spread: [0.55, 0.95], verticalSpread: [0.25, 2],
     haloDecay: [0.2, 4], haloBlur: [0, 0.25], bend: [-2, 2],
     titleMargin: [0, 0.2], rootDrop: [0, 0.1], compact: [0, 1],
@@ -109,7 +112,7 @@ export function normalizeConfig(input = {}) {
     width: FORMATS[config.format].width, height: FORMATS[config.format].height,
   });
   config.generationSettings = {};
-  for (let generation = 0; generation < 9; generation++) {
+  for (let generation = 0; generation < MAX_GENERATIONS; generation++) {
     const setting = input.generationSettings?.[generation];
     if (!setting || typeof setting !== "object" || Array.isArray(setting)) continue;
     const normalized = {};
@@ -120,10 +123,10 @@ export function normalizeConfig(input = {}) {
     if (typeof setting.width === "number" && Number.isFinite(setting.width)) normalized.width = bounded(setting.width, 60, 5, 300);
     config.generationSettings[generation] = normalized;
   }
-  // Suwak „Wielkość wybranych pokoleń”: mnożnik pisma i miejsca w pionie dla pokolenia (indeks 0–8, jak generationSettings).
+  // Suwak „Wielkość wybranych pokoleń”: mnożnik pisma i miejsca w pionie dla pokolenia (indeks od 0, jak generationSettings).
   config.generationScale = {};
   if (input.generationScale && typeof input.generationScale === "object" && !Array.isArray(input.generationScale)) {
-    for (let generation = 0; generation < 9; generation++) {
+    for (let generation = 0; generation < MAX_GENERATIONS; generation++) {
       const scale = input.generationScale[generation];
       if (typeof scale === "number" && Number.isFinite(scale) && Math.abs(scale - 1) > 0.001) config.generationScale[generation] = bounded(scale, 1, 0.5, 2.5);
     }
@@ -154,6 +157,17 @@ export function generationSettings(config, generation) {
     showGivenName: true, showSurname: true, showBirth: config.showDates, showDeath: config.showDates,
     fontSize: null, width: null, ...config.generationSettings[generation],
   };
+}
+
+/** How many generations the tree knows, the person at the roots included. */
+export function ancestorDepth(people, root) {
+  const known = new Map();
+  const depth = (personId, path) => {
+    if (!people[personId] || path.includes(personId)) return 0;
+    if (!known.has(personId)) known.set(personId, 1 + Math.max(0, ...(people[personId].parents || []).map(parent => depth(parent, [...path, personId]))));
+    return known.get(personId);
+  };
+  return depth(root, []);
 }
 
 export function rootSiblings(people, root) {
@@ -188,11 +202,12 @@ export function collectAncestors(people, config) {
 
 function labelLines(node, settings) {
   if (!node.person) return [{ text: "Nieznany przodek", scale: 1 }];
-  const { name, surname, born, died } = node.person;
+  const { name, surname, born, died, certainty } = node.person;
   const given = surname && name.endsWith(surname) ? name.slice(0, -surname.length).trim() : name;
   const lines = [];
   if (settings.showGivenName && given) lines.push({ text: given, scale: 1 });
   if (settings.showSurname && surname) lines.push({ text: surname, scale: 1, bold: true });
+  if (certainty && lines.length) lines.at(-1).text += " (?)";   // a probable or possible ancestor; the footer explains
   const birth = settings.showBirth && born;
   const death = settings.showDeath && died;
   const dates = birth && death ? `${birth}–${death}` : birth ? `ur. ${birth}` : death ? `zm. ${death}` : "";
@@ -654,7 +669,8 @@ export function renderPoster(people, input, backgroundHref) {
   const header = textLine(config.title, width / 2, headerY, 43 * artScale, `fill="${config.titleColor}" data-title="main"`, 1100 * artScale)
     + textLine(config.subtitle, width / 2, layout.header.subtitleY, 15 * artScale, `fill="${config.subtitleColor}" data-title="subtitle" letter-spacing="${artScale}"`, 1050 * artScale);
   const stops = [0, 0.35, 0.5, 0.65, 0.8, 0.9, 1].map(radius => `<stop offset="${radius}" stop-color="${config.paper}" stop-opacity="${Math.max(0, 1 - Math.max(0, radius - 0.35) / 0.65) ** config.haloDecay}"/>`).join("");
-  const footer = config.footerText.replace(/\{(people|generations)\}/g, (_, key) => key === "people" ? known : generations);
+  const footer = config.footerText.replace(/\{(people|generations)\}/g, (_, key) => key === "people" ? known : generations)
+    + (nodes.some(node => node.person?.certainty) ? " · (?) przodek prawdopodobny albo możliwy, bez aktu" : "");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${config.width}mm" height="${config.height}mm" role="img" aria-labelledby="poster-title poster-description" font-family="${escapeXml(FONTS[config.font])}">
 <title id="poster-title">${escapeXml(config.title)}</title><desc id="poster-description">Drzewo przodków: ${escapeXml(people[config.root].name)}. ${known} osób, ${generations} pokoleń.</desc>
 ${config.labelStyle === "halo" ? `<defs><radialGradient id="cartouche-halo">${stops}</radialGradient><filter id="cartouche-blur" x="-75%" y="-75%" width="250%" height="250%" primitiveUnits="objectBoundingBox"><feGaussianBlur stdDeviation="${config.haloBlur}"/></filter></defs>` : ""}

@@ -45,8 +45,16 @@ follow them; they are here so a change to either doesn't undo one.
   children whenever they belonged to the other parent's line (everyone has exactly one line). Lines
   narrow the List only; choosing a line puts its anchor in the centre of the whole tree.
 - **"Hide hypothetical branches" works on graph components, not tiers.** Remove the hypothetical
-  family edges, keep the largest component as the core, hide what only rejoins it through those edges.
+  parent links, keep the largest component as the core, hide what only rejoins it through those edges.
   Otherwise a filter for hypotheses also hides documented people who are merely loose.
+
+- **An uncertain link belongs to one child.** The mark once sat on the family, so one guessed child made
+  its certain brothers and sisters hypothetical, stripped their act marks and lowered the parents' tier.
+- **Say "probable ancestor", not only "probable person".** People above a guessed link had acts of their
+  own and looked certain; nothing told a relative that being *their* ancestor was the guess. Now the card,
+  the fan, the book and the posters carry the mark, and the card names the one link it rests on.
+- **A guess can hang on a guess.** A filter that looked one component away from the core left the second
+  one on screen.
 
 ## Evidence
 
@@ -54,7 +62,7 @@ follow them; they are here so a change to either doesn't undo one.
   "dziad dziecka — wymieniony jako ojciec matki", the maternal grandfather; and "ojciec dziecka,
   zgłaszający" is a father who also reported the birth.
 - **Never back a hypothetical link.** A baptism naming "Jan, son of Józef" doesn't prove the tree's Jan
-  is that child, when that is precisely the hypothesis. Hypothetical families get no
+  is that child, when that is precisely the hypothesis. Hypothetical links get no
   backing, and a person with hypothetical parents gets no birth evidence.
 - **A fact without an act mark is not uncertain.** Say so in the legend, or readers take every unmarked
   date as doubtful.
@@ -128,6 +136,15 @@ follow them; they are here so a change to either doesn't undo one.
   List sit in the stage, whose wheel handler took every event as zoom. Once "O drzewie" made the
   start screen longer than the window it could not be scrolled; the handler now lets the wheel
   through on both.
+
+## Generations
+
+- **Never write a number of generations into a control.** Limits of 7 and 9 were generous when written; the
+  research went past them, and the page silently showed less than the family had. The limit is what the tree
+  knows, computed for the person in the centre, and the menu says whose count it is: a child
+  counts two more than their grandparent in the same tree.
+- **Equal slots stop working after seven rings.** The eighth has 256, the thirteenth 8192, nearly all
+  empty. Deeper fans give angle only to known people, by the width of their text.
 
 ## Ancestor picture
 
@@ -204,6 +221,30 @@ follow them; they are here so a change to either doesn't undo one.
   person "akt" because everyone named in an act was raised; now such a role raises no tier, and the
   book marks the act "hipoteza".
 
+- **One design, shared by every output.** A good-looking cover and typography lived in one edition's
+  template, and a book generated from the page came out plain. Keep the styles in one place that the
+  screen, print and page-generated books all read, and compare their first pages after a change.
+- **A table that crosses a page can lose its nested margins.** Look at the second page of every long table.
+- **Reserve room for the longest page number** in the first pass (`0000`), or the numbers reflow the text.
+- **Test a font for the glyphs you print**: some display fonts lack Polish letters, and the narrow
+  no-break space (U+202F) came out as an empty box.
+- **A whole-tree book grows past use** (2000 pages, 176 MB in one tree). Offer books per family first.
+
+## Family stories
+
+- **Write about the family, for a reader who has never heard of them.** The first paragraph says where the
+  place is and whom the story is about. A "Kto jest kim" box lists the main people with years and how they are
+  related to the reader. One thread per chapter.
+- **No research in the story.** Wrong turns, archives and "it was established that" belong in the notes;
+  the sources stand in footnotes.
+- **Namesakes get a fixed epithet** ("Jan the smith", "Jan the younger") on first mention and keep it.
+- **Always say where.** A house number never stands without its village; an event never without its place.
+- **Explain old words once** (*zagrodnik*, *indemnizacja*, *komornik*), in the sentence that uses them.
+- **What the family says is written as fact**, the footnote giving who and when. Guesses are marked in the
+  sentence itself ("probably", "possibly"), in the same words the tree uses.
+- **After new findings go through every family**, not only the one just researched: a new ancestor often
+  changes two stories.
+
 ## Publishing
 
 - **noindex is a request, not a lock.** The page needs access control on the server; see publishing.md.
@@ -248,3 +289,14 @@ follow them; they are here so a change to either doesn't undo one.
 - **A death without a date is still a death.** Tree sites export "deceased" as `1 DEAT Y` with no date.
   The builder dropped it, so dozens of the dead looked alive: no death on the card, and `--living`
   would redact them. Such a death becomes "data nieznana".
+
+## Burials
+
+- **A map of graves is its own view**, switched on separately from births and homes, and says how precise each
+  point is: the grave, the cemetery, or only the place. No known burial, no point: don't put someone in the
+  parish cemetery because they died in the village.
+
+## Checking
+
+- **Click through it like a reader, on a phone-sized window.** Menus that fit a computer ran off the bottom of
+  the screen with no way to scroll to the last options, and no automatic check noticed.

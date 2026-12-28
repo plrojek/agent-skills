@@ -49,7 +49,7 @@ TEST = r"""<script>
   for(const id of real.slice(0, __N__)){ focusId=id; run("fan",()=>{ MODE="fan"; render(); }); run("time",()=>{ MODE="time"; render(); }); }
   for(const id of real.slice(0, Math.min(__N__, 10))){ AI_ID=id;
     for(const layout of ["fan","tree"]) run("portrait",()=>{
-      const b=aiBuild({...AI_DEF, layout, gens:7, dates:"pelne", places:true, photos:true, empty:true, tiers:true, sex:true, living:false});
+      const b=aiBuild({...AI_DEF, layout, gens:AI_ALL, dates:"pelne", places:true, photos:true, empty:true, tiers:true, sex:true, living:false});
       if(!/^<svg /.test(b.svg) || !b.n) throw new Error("portrait of "+id+": empty"); }); }
   run("path bar",()=>{ hideHome(); MODE="family"; focusId=real[real.length-1]; selId=focusId; render();
     if(!document.querySelector("#crumbs.on .cr")) throw new Error("no path bar"); });
@@ -83,7 +83,13 @@ def dump(chrome, url, size="1400,900"):
                             "--dump-dom", url],
                            capture_output=True, text=True, timeout=600)
     m = re.search(r'<pre id="selftest">(.*?)</pre>', r.stdout, re.S)
-    if not m: return None
+    if not m:
+        if not r.stdout.strip():         # the browser itself stopped: say why instead of blaming the page
+            why = next((ln for ln in r.stderr.splitlines() if "FATAL" in ln or "ERROR" in ln), r.stderr.strip()[:300])
+            raise SystemExit(f"Chrome did not start: {why}\n"
+                             "On Ubuntu 23.10+ a downloaded Chromium has no usable sandbox: use an installed Chrome, or point CHROME "
+                             "at a small wrapper that adds --no-sandbox (only for this check of your own page).")
+        return None
     import html
     return json.loads(html.unescape(m.group(1)))
 
@@ -97,7 +103,8 @@ def check(page, people=30, file_only=False, size="1400,900"):
         src = f.read()
     if "</body>" not in src or "<head>" not in src: raise SystemExit("not a tree page: " + page)
     probe = src.replace("<head>", "<head>" + HEAD, 1).replace("</body>", TEST.replace("__N__", str(people)) + "</body>", 1)
-    tmp = os.path.join(folder, ".check-tree.html")
+    name = f".check-tree-{os.getpid()}.html"              # two checks of one page can run at once
+    tmp = os.path.join(folder, name)
     with open(tmp, "w", encoding="utf-8") as f: f.write(probe)
     res = None
     try:
@@ -108,7 +115,7 @@ def check(page, people=30, file_only=False, size="1400,900"):
                 handler = functools.partial(Quiet, directory=folder)
                 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
                 threading.Thread(target=srv.serve_forever, daemon=True).start()
-                res = dump(chrome, f"http://127.0.0.1:{srv.server_address[1]}/.check-tree.html", size)
+                res = dump(chrome, f"http://127.0.0.1:{srv.server_address[1]}/{name}", size)
                 srv.shutdown()
             except OSError:
                 res = None

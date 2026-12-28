@@ -47,6 +47,11 @@ real browser passes. Work in a browser session the user can see.
   browser session blocked for several minutes.
 - Thumbnails end in `_mid`; the same address ending in `_max` is the full-resolution image
   (~2500x3600, some 3500 px wide). Other suffixes return a 12 KB placeholder.
+- **With 15 per page the gallery behaves**: `_Jednostka_delta=15&_Jednostka_cur=<page>`, the real scan
+  number in `.number-of-scan`, the image's hash in `.jednostka-skan img`. Read the hashes of the pages you
+  need in the browser session once, and keep the list with the volume's year map.
+- The images are on `photos.szukajwarchiwach.gov.pl/<hash>_max` (and `_mid`), behind the same bot
+  protection as the portal. Save them from the browser session as below, only the scans you will read.
 - In some units only odd scan numbers hold images and even ones return a "PLIK NIEDOSTĘPNY"
   placeholder (379x273 px, about 10.7 KB). In such a unit "plik N" in a Geneteka remark was
   scan 2N-1. Check a known act before trusting a mapping.
@@ -174,6 +179,12 @@ any later note in the margin.
   parents' names (`*12.4.88, ślub 3.2.910`) were in one book copied beside the wrong couple: they
   were another family's, from a marriage act of the same year. Check such a note against the
   parents' own acts before using it.
+- **Years on a page come from its header.** A run of acts written into the notes under the wrong year
+  looks consistent with itself; check every tenth page's header against the notes.
+- **The index at the end of the year is the fastest way in**: a surname read there gives the act number,
+  and a missing surname is a far better negative than a skimmed book. Read declined and variant forms.
+- **Godparents, witnesses and midwife belong with the parents.** Transcribed together over all the
+  children of a couple, they show who the relatives are.
 - **A negative covers what was read, nothing more.** A child "not born in this parish" was written
   after reading fifteen years of the book; she was born the year after the range read. Log the years
   and pages read, and phrase the conclusion as exactly that range.
